@@ -1,12 +1,39 @@
 /**
  * Backend transport for the physical triage path.
+ * Connects the frontend to FirstDoor's clinical services:
+ * - Decision Engine
+ * - Clinical Risk Engine
+ * - Specialty Routing Engine
+ * - Hospital Referral Service
  */
 
-import { AGE_OPTIONS } from "./placeholderTriage";
+import { AGE_OPTIONS, DEFAULT_HOSPITALS } from "./placeholderTriage.js";
 
-const BACKEND_URL = "https://firstdoor.onrender.com/api/assess";
+const REMOTE_BACKEND_URL = "https://firstdoor.onrender.com/api/assess";
+const REMOTE_HEALTH_URL = "https://firstdoor.onrender.com/health";
+const LOCAL_BACKEND_URL = "http://localhost:8000/api/assess";
+const LOCAL_IP_BACKEND_URL = "http://127.0.0.1:8000/api/assess";
 
-const BACKEND_TIMEOUT_MS = 60000;
+// Timeout for remote Render backend cold starts
+const BACKEND_TIMEOUT_MS = 45000;
+
+/**
+ * Fire-and-forget ping to wake the Render backend out of its cold-start sleep.
+ */
+export async function warmBackend() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(REMOTE_HEALTH_URL, {
+      method: "GET",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
 
 const API_SEVERITY = {
   mild: 3,
@@ -37,19 +64,19 @@ function convertBackendResult(result, symptom) {
     return null;
   }
 
-  const risk_band = mapRiskLevel(result.risk_level);
+  const risk_band = mapRiskLevel(result.risk_level || result.risk_band);
 
   const drivers = [
     {
       question_id: "Risk score",
       answer:
-        result.risk_score !== undefined
+        result.risk_score !== undefined && result.risk_score !== null
           ? `${result.risk_score}/100`
-          : "Not available",
+          : (risk_band === "emergency" ? "Emergency alert" : "Clinical evaluation"),
     },
     {
       question_id: "Urgency",
-      answer: result.urgency || "Not available",
+      answer: result.urgency || "Clinical assessment completed",
     },
   ];
 
@@ -62,17 +89,36 @@ function convertBackendResult(result, symptom) {
     });
   }
 
-  const referrals = result.specialty
-    ? [
-        {
-          specialty: result.specialty,
-          rank: 1,
-          rationale: "Suggested based on the reported symptoms and assessment.",
-        },
-      ]
-    : [];
+  // 1. SPECIALTY REFERRALS (from routing_engine.py)
+  let referrals = [];
+  if (Array.isArray(result.referrals) && result.referrals.length > 0) {
+    referrals = result.referrals.map((r, idx) => ({
+      specialty: r.specialty || "General Medicine",
+      rank: r.rank || idx + 1,
+      rationale: r.rationale || "Suggested based on reported clinical presentation.",
+    }));
+  } else if (result.specialty) {
+    referrals = [
+      {
+        specialty: result.specialty,
+        rank: 1,
+        rationale: "Suggested based on clinical pathway routing.",
+      },
+    ];
+  }
 
+  // 2. CLINICAL ROADMAP (from decision_engine.py)
   const roadmap = [];
+  if (Array.isArray(result.roadmap) && result.roadmap.length > 0) {
+    result.roadmap.forEach((stage) => {
+      roadmap.push({
+        stage: stage.stage,
+        actions: Array.isArray(stage.actions)
+          ? stage.actions.map(String)
+          : [String(stage.actions)],
+      });
+    });
+  }
 
   if (
     Array.isArray(result.possible_conditions) &&
@@ -89,36 +135,33 @@ function convertBackendResult(result, symptom) {
     result.recommended_tests.length > 0
   ) {
     roadmap.push({
-      stage: "Possible tests to discuss",
+      stage: "Clinical investigations to consider",
       actions: result.recommended_tests.map(String),
     });
   }
 
   if (result.ai_explanation) {
     roadmap.push({
-      stage: "Assessment explanation",
+      stage: "Clinical rationale & explanation",
       actions: [String(result.ai_explanation)],
     });
   }
 
+  // 3. HOSPITALS (from hospitals.py)
+  const hospitals =
+    Array.isArray(result.hospitals) && result.hospitals.length > 0
+      ? result.hospitals
+      : DEFAULT_HOSPITALS;
+
   return {
     risk_band,
-
-    headline:
-      result.urgency ||
-      "Your assessment has been completed.",
-
+    headline: result.urgency || "Your assessment has been completed.",
     drivers,
-
     referrals,
-
     roadmap,
-
+    hospitals,
     crisis_support: null,
-
-    // Preserve the complete backend response for future UI improvements.
     backend_data: result,
-
     symptom,
   };
 }
@@ -154,62 +197,59 @@ export async function fetchBackendTriage({
     ? Number(ageMatch[0])
     : 30;
 
-  const controller = new AbortController();
+  const payload = JSON.stringify({
+    age,
+    symptoms: [symptom.trim()],
+    severity: severityNumber,
+    duration,
+    medical_history: [],
+    red_flags: redFlags,
+  });
 
-  const timer = setTimeout(
-    () => controller.abort(),
-    BACKEND_TIMEOUT_MS
-  );
+  // Check if we are in local development
+  const isLocalHost =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1");
 
-  try {
-    const response = await fetch(BACKEND_URL, {
-      method: "POST",
+  const endpointsToTry = isLocalHost
+    ? [LOCAL_BACKEND_URL, LOCAL_IP_BACKEND_URL]
+    : [REMOTE_BACKEND_URL];
 
-      headers: {
-        "Content-Type": "application/json",
-      },
+  for (const targetUrl of endpointsToTry) {
+    const isLocal = targetUrl === LOCAL_BACKEND_URL || targetUrl === LOCAL_IP_BACKEND_URL;
+    const timeout = isLocal ? 3000 : BACKEND_TIMEOUT_MS;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
 
-      signal: controller.signal,
+    try {
+      const response = await fetch(targetUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        signal: controller.signal,
+        body: payload,
+      });
 
-      body: JSON.stringify({
-        age,
+      clearTimeout(timer);
 
-        symptoms: [
-          symptom.trim(),
-        ],
+      if (response.ok) {
+        const result = await response.json();
+        const converted = convertBackendResult(result, symptom);
 
-        severity: severityNumber,
-
-        duration,
-
-        medical_history: [],
-
-        red_flags: redFlags,
-      }),
-    });
-
-    if (!response.ok) return null;
-
-    const result = await response.json();
-
-    const converted = convertBackendResult(
-      result,
-      symptom
-    );
-
-    return isRenderableResult(converted)
-      ? converted
-      : null;
-
-  } catch (error) {
-    console.warn(
-      "FirstDoor: backend triage unavailable.",
-      error
-    );
-
-    return null;
-
-  } finally {
-    clearTimeout(timer);
+        if (isRenderableResult(converted)) {
+          return converted;
+        }
+      }
+    } catch (error) {
+      clearTimeout(timer);
+      console.warn(
+        `FirstDoor: backend triage attempt failed at ${targetUrl}:`,
+        error
+      );
+    }
   }
+
+  return null;
 }

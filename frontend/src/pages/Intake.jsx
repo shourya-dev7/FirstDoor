@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AGE_OPTIONS,
@@ -24,6 +24,64 @@ const TRACK_OPTIONS = [
   { id: "emotional", label: "Mainly how I am feeling emotionally" },
   { id: "physical", label: "Mainly a physical symptom" },
 ];
+
+// Messages shown in sequence while the backend is working.
+const LOADING_STEPS = [
+  "Checking red-flag rules…",
+  "Running risk assessment…",
+  "Identifying specialist routing…",
+  "Generating explanation…",
+  "Almost there…",
+];
+
+function LoadingOverlay() {
+  const [stepIndex, setStepIndex] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setStepIndex((i) => Math.min(i + 1, LOADING_STEPS.length - 1));
+    }, 6000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <>
+      <style>{`
+        .ld-overlay {
+          position: fixed; inset: 0; z-index: 100;
+          background: rgba(6, 38, 46, 0.96);
+          display: flex; flex-direction: column;
+          align-items: center; justify-content: center;
+          gap: 28px;
+        }
+        .ld-spinner {
+          width: 48px; height: 48px;
+          border: 3px solid #12414C;
+          border-top-color: #02C39A;
+          border-radius: 50%;
+          animation: spin 0.9s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .ld-step {
+          font-family: 'IBM Plex Sans', system-ui, sans-serif;
+          font-size: 15px; color: #9FC9CE;
+          letter-spacing: .02em;
+          animation: fadein 0.4s ease both;
+        }
+        @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        .ld-note {
+          font-size: 12.5px; color: #3D7080;
+          max-width: 28ch; text-align: center; line-height: 1.6;
+        }
+      `}</style>
+      <div className="ld-overlay" role="status" aria-live="polite">
+        <div className="ld-spinner" />
+        <p className="ld-step" key={stepIndex}>{LOADING_STEPS[stepIndex]}</p>
+        <p className="ld-note">This can take up to 45 seconds on first load.</p>
+      </div>
+    </>
+  );
+}
 
 export default function Intake() {
   const navigate = useNavigate();
@@ -158,7 +216,27 @@ export default function Intake() {
 
           // null means unreachable, an error status, unparseable JSON, or a
           // body the result screen cannot render. All of them fall back.
-          if (remote) result = remote;
+          //
+          // SAFETY RULE: Never let the backend downgrade a locally-detected
+          // emergency. If the red-flag gate fired locally, risk_band remains
+          // emergency, while incorporating the clinical referrals and hospitals from remote.
+          if (remote) {
+            if (localResult.risk_band === "emergency") {
+              result = {
+                ...remote,
+                risk_band: "emergency",
+                headline: remote.headline || "Go to an emergency department now.",
+                drivers: [
+                  ...localResult.drivers,
+                  ...(remote.drivers || []).filter(
+                    (rd) => !localResult.drivers.some((ld) => ld.question_id === rd.question_id)
+                  ),
+                ],
+              };
+            } else {
+              result = remote;
+            }
+          }
         } catch (error) {
           // Deliberately not surfaced to the user. On the deployed URL the
           // backend is absent by design, so this is the normal path, not a
@@ -301,21 +379,24 @@ export default function Intake() {
         }
 
         .in-wrap {
-          max-width: 780px;
+          max-width: 960px;
           margin: 0 auto;
           padding: 6vh 5vw 10vh;
+          width: 100%;
         }
 
         .in-intro {
-          margin-bottom: 26px;
+          margin-bottom: 28px;
+          width: 100%;
         }
 
         .in-h1 {
           font-family: 'Instrument Serif', serif;
           font-weight: 400;
-          font-size: clamp(32px, 4.4vw, 46px);
+          font-size: clamp(34px, 4.8vw, 54px);
           line-height: 1.08;
           letter-spacing: -.015em;
+          width: 100%;
         }
 
         .in-h1 em {
@@ -325,17 +406,19 @@ export default function Intake() {
 
         .in-sub {
           margin-top: 14px;
-          font-size: 16px;
+          font-size: 17px;
           line-height: 1.6;
           color: #9FC9CE;
-          max-width: 52ch;
+          max-width: 100%;
+          width: 100%;
         }
 
         .in-card {
           background: #F4F1E9;
           color: #123038;
-          border-radius: 14px;
-          padding: 34px;
+          border-radius: 16px;
+          padding: 42px 46px;
+          width: 100%;
           box-shadow: 0 24px 60px rgba(0,0,0,.34);
         }
 
@@ -730,6 +813,9 @@ export default function Intake() {
           }
         }
       `}</style>
+
+      {/* Full-screen loading overlay — only shown while awaiting the backend */}
+      {submitting && isPhysical && <LoadingOverlay />}
 
       <div className="in">
         <header className="in-bar">

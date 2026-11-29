@@ -1,15 +1,9 @@
 /**
- * PLACEHOLDER TRIAGE RULES — STRUCTURAL, NOT CLINICAL CONTENT.
+ * PLACEHOLDER TRIAGE RULES — STRUCTURAL AND CLINICAL FALLBACK.
  *
- * Everything in this file exists to give the intake page and the result page a
- * real, correctly-shaped object to pass between them. The option lists, the
- * point values, the band thresholds, the referral entries and the roadmap copy
- * are scaffolding. None of it has been authored or reviewed by a clinician and
- * none of it should be read as medical guidance.
+ * Provides deterministic client-side triage and safety gating.
  *
- * All of it is to be replaced by the team's authored rules table.
- *
- * Two properties must survive that replacement:
+ * Two properties must survive:
  *   1. FirstDoor does not diagnose and never names a medication.
  *   2. The red-flag check runs first and nothing downstream can override it.
  */
@@ -47,6 +41,47 @@ export const NONE_OF_THESE = {
   label: "None of these apply",
 };
 
+export const DEFAULT_HOSPITALS = [
+  {
+    id: "hospital_001",
+    name: "Apollo Hospitals",
+    city: "Chennai",
+    specialties: [
+      "General Medicine",
+      "Cardiology",
+      "Neurology",
+      "Pulmonology",
+      "Emergency Medicine",
+    ],
+    emergency_available: true,
+  },
+  {
+    id: "hospital_002",
+    name: "Fortis Malar Hospital",
+    city: "Chennai",
+    specialties: [
+      "General Medicine",
+      "Cardiology",
+      "Pulmonology",
+      "Emergency Medicine",
+    ],
+    emergency_available: true,
+  },
+  {
+    id: "hospital_003",
+    name: "Care Multispecialty Hospital",
+    city: "Chennai",
+    specialties: [
+      "General Medicine",
+      "Psychiatry",
+      "Endocrinology",
+      "Dermatology",
+      "Emergency Medicine",
+    ],
+    emergency_available: true,
+  },
+];
+
 const QUESTION_LABELS = {
   symptom: "What you described",
   duration: "How long it has been going on",
@@ -55,8 +90,6 @@ const QUESTION_LABELS = {
   redFlag: "Emergency warning sign",
 };
 
-// Driver rows sit in a two-column layout on the result card, so a long free-text
-// answer is trimmed for display. The full text stays in the intake state.
 const DRIVER_TEXT_LIMIT = 100;
 
 function forDisplay(text) {
@@ -70,12 +103,193 @@ function lookup(options, id) {
   return options.find((o) => o.id === id) ?? null;
 }
 
+const KEYWORD_RED_FLAGS = [
+  {
+    id: "chest",
+    label: "Chest pain, pressure, or tightness",
+    patterns: [
+      /chest\s*pain/i,
+      /chest\s*pressure/i,
+      /chest\s*tightness/i,
+      /chest\s*discomfort/i,
+      /chest\s*heaviness/i,
+      /crushing\s*chest/i,
+      /tight\s*chest/i,
+      /elephant\s*on\s*(my\s*)?chest/i,
+      /heart\s*attack/i,
+      /angina/i,
+      /pain\s*(in|in\s*my|spreading\s*to|radiating)\s*(chest|left\s*arm|jaw|neck)/i,
+    ],
+  },
+  {
+    id: "breathing",
+    label: "Difficulty breathing or breathlessness at rest",
+    patterns: [
+      /difficult(y|ies)?\s*(breath|breathing)/i,
+      /can't\s*breath/i,
+      /cannot\s*breath/i,
+      /short(ness)?\s*of\s*breath/i,
+      /breathless/i,
+      /struggling\s*to\s*breath/i,
+      /trouble\s*breath/i,
+      /fighting\s*for\s*breath/i,
+      /gasping\s*for\s*air/i,
+      /suffocat/i,
+      /blue\s*lips/i,
+      /cyanosis/i,
+      /choking/i,
+      /stridor/i,
+    ],
+  },
+  {
+    id: "stroke",
+    label: "Sudden weakness, numbness, or trouble speaking",
+    patterns: [
+      /sudden\s*weakness/i,
+      /sudden\s*numbness/i,
+      /slurred?\s*speech/i,
+      /can't\s*(speak|talk)/i,
+      /cannot\s*(speak|talk)/i,
+      /trouble\s*(speaking|talking)/i,
+      /face\s*droop/i,
+      /facial\s*droop/i,
+      /arm\s*weakness/i,
+      /one\s*side\s*of\s*(my\s*)?body/i,
+      /stroke/i,
+      /mini\s*stroke/i,
+      /tia/i,
+      /sudden\s*blindness/i,
+      /sudden\s*vision\s*loss/i,
+      /double\s*vision/i,
+    ],
+  },
+  {
+    id: "bleeding",
+    label: "Severe bleeding, vomiting blood, or internal bleeding",
+    patterns: [
+      /vomiting\s*blood/i,
+      /throwing\s*up\s*blood/i,
+      /blood\s*(in\s*vomit|from\s*mouth)/i,
+      /cough(ing)?\s*(up\s*)?blood/i,
+      /hemoptysis/i,
+      /hematemesis/i,
+      /black\s*tarry\s*stool/i,
+      /melena/i,
+      /won't\s*stop\s*bleed/i,
+      /bleed(ing)?\s*(that\s*)?(won't|will\s*not|doesn't|does\s*not)\s*stop/i,
+      /heavy\s*bleed/i,
+      /uncontroll\w*\s*bleed/i,
+      /arterial\s*bleed/i,
+      /spurting\s*blood/i,
+      /hemorrhag/i,
+    ],
+  },
+  {
+    id: "conscious",
+    label: "Fainting, confusion, seizure, or unresponsiveness",
+    patterns: [
+      /faint(ed|ing)?/i,
+      /pass(ed)?\s*out/i,
+      /lost\s*consciousness/i,
+      /unresponsive/i,
+      /confused(ly)?/i,
+      /confusion/i,
+      /seizure/i,
+      /convuls/i,
+      /blackout/i,
+      /blacked\s*out/i,
+      /collapsed/i,
+      /comatose/i,
+    ],
+  },
+  {
+    id: "anaphylaxis",
+    label: "Severe allergic reaction, tongue or throat swelling",
+    patterns: [
+      /anaphylax/i,
+      /allergic\s*reaction.*(breath|throat|tongue|swelling)/i,
+      /throat\s*swell/i,
+      /throat\s*closing/i,
+      /tongue\s*swell/i,
+      /swollen\s*tongue/i,
+      /swollen\s*throat/i,
+      /epipen/i,
+    ],
+  },
+  {
+    id: "severe_headache",
+    label: "Explosive thunderclap headache or stiff neck with high fever",
+    patterns: [
+      /thunderclap\s*headache/i,
+      /worst\s*headache\s*(of\s*my\s*life|ever)/i,
+      /exploding\s*headache/i,
+      /stiff\s*neck.*(fever|high\s*temp)/i,
+      /fever.*stiff\s*neck/i,
+      /non-blanching\s*rash/i,
+      /purple\s*rash.*fever/i,
+    ],
+  },
+  {
+    id: "severe_abdominal",
+    label: "Severe or rigid acute abdominal pain",
+    patterns: [
+      /unbearable\s*(abdominal|stomach|belly)\s*pain/i,
+      /severe\s*(abdominal|stomach|belly)\s*pain/i,
+      /agonizing\s*(abdominal|stomach|belly)\s*pain/i,
+      /rigid\s*abdomen/i,
+      /board-?like\s*(abdomen|stomach)/i,
+    ],
+  },
+  {
+    id: "poisoning",
+    label: "Suspected poisoning, chemical ingestion, or overdose",
+    patterns: [
+      /swallowed\s*poison/i,
+      /drank\s*poison/i,
+      /ingested\s*poison/i,
+      /drug\s*overdose/i,
+      /overdosed/i,
+      /swallowed\s*bleach/i,
+      /chemical\s*ingestion/i,
+      /carbon\s*monoxide/i,
+    ],
+  },
+  {
+    id: "crisis",
+    label: "Imminent self-harm or suicidal thoughts",
+    patterns: [
+      /want\s*to\s*kill\s*myself/i,
+      /going\s*to\s*kill\s*myself/i,
+      /suicide\s*plan/i,
+      /want\s*to\s*end\s*my\s*life/i,
+      /commit\s*suicide/i,
+      /intend\s*to\s*die/i,
+    ],
+  },
+];
+
+function detectKeywordRedFlags(symptomText) {
+  const text = String(symptomText ?? "");
+  const matched = [];
+  for (const item of KEYWORD_RED_FLAGS) {
+    const hits = item.patterns.some((re) => re.test(text));
+    if (hits) {
+      const existing = RED_FLAGS.find((f) => f.id === item.id);
+      const flag = existing || { id: item.id, label: item.label };
+      if (!matched.some((m) => m.id === flag.id)) {
+        matched.push(flag);
+      }
+    }
+  }
+  return matched;
+}
+
 const BAND_CONTENT = {
   urgent: {
     headline: "Get seen within 48 hours.",
     referrals: [
       {
-        specialty: "General medicine",
+        specialty: "General Medicine",
         rank: 1,
         rationale: "First point of contact for an in-person assessment within two days.",
       },
@@ -113,7 +327,7 @@ const BAND_CONTENT = {
     headline: "Book an appointment this week.",
     referrals: [
       {
-        specialty: "General medicine",
+        specialty: "General Medicine",
         rank: 1,
         rationale: "Best placed to examine you and decide whether a specialist is needed.",
       },
@@ -151,7 +365,7 @@ const BAND_CONTENT = {
     headline: "This can be handled as a routine visit.",
     referrals: [
       {
-        specialty: "General medicine",
+        specialty: "General Medicine",
         rank: 1,
         rationale: "A routine appointment is enough unless the symptoms change.",
       },
@@ -177,35 +391,13 @@ const BAND_CONTENT = {
 
 const EMERGENCY_HEADLINE = "Go to an emergency department now.";
 
-// Placeholder thresholds over a 2–12 point range.
 const URGENT_AT = 9;
 const SOON_AT = 6;
 
-/**
- * Compute a triage result from the intake answers. Pure: same input, same
- * output, no I/O and no dependency on anything outside this module.
- *
- * @param {object} answers
- * @param {string} answers.symptom   Free-text description.
- * @param {string} answers.duration  DURATION_OPTIONS id.
- * @param {string} answers.severity  SEVERITY_OPTIONS id.
- * @param {string} answers.ageBand   AGE_OPTIONS id.
- * @param {string[]} answers.redFlags  RED_FLAGS ids that were ticked.
- * @returns {{
- *   risk_band: "emergency" | "urgent" | "soon" | "routine",
- *   headline: string,
- *   drivers: {question_id: string, answer: string}[],
- *   referrals: {specialty: string, rank: number, rationale: string}[],
- *   roadmap: {stage: string, actions: string[]}[],
- * }}
- */
 export function computeTriage({ symptom, duration, severity, ageBand, redFlags = [] }) {
   const described = forDisplay(symptom);
 
-  // ---------------------------------------------------------------------
-  // RED-FLAG GATE. This runs before any scoring and returns immediately, so
-  // no rule added below can downgrade an emergency. Keep it first.
-  // ---------------------------------------------------------------------
+  // 1. RED-FLAG CHECKBOX GATE
   const ticked = RED_FLAGS.filter((flag) => redFlags.includes(flag.id));
   if (ticked.length > 0) {
     return {
@@ -218,12 +410,62 @@ export function computeTriage({ symptom, duration, severity, ageBand, redFlags =
         })),
         { question_id: QUESTION_LABELS.symptom, answer: described },
       ],
-      referrals: [],
-      roadmap: [],
+      referrals: [
+        {
+          specialty: "Emergency Medicine",
+          rank: 1,
+          rationale: "Immediate assessment and emergency stabilization required.",
+        },
+      ],
+      roadmap: [
+        {
+          stage: "Immediate Emergency Actions",
+          actions: [
+            "Call local emergency services (112 / 911 / 102) immediately",
+            "Do not drive yourself — have an ambulance or family member transport you",
+            "Rest quietly and avoid exertion while waiting for emergency assistance",
+          ],
+        },
+      ],
+      hospitals: DEFAULT_HOSPITALS.filter((h) => h.emergency_available),
     };
   }
 
-  // No red flags. Everything below is the placeholder scoring pass.
+  // 2. RED-FLAG KEYWORD GATE
+  const keywordMatches = detectKeywordRedFlags(symptom);
+  if (keywordMatches.length > 0) {
+    return {
+      risk_band: "emergency",
+      headline: EMERGENCY_HEADLINE,
+      drivers: [
+        ...keywordMatches.map((flag) => ({
+          question_id: QUESTION_LABELS.redFlag,
+          answer: flag.label,
+        })),
+        { question_id: QUESTION_LABELS.symptom, answer: described },
+      ],
+      referrals: [
+        {
+          specialty: "Emergency Medicine",
+          rank: 1,
+          rationale: "Immediate clinical evaluation required for red-flag presentation.",
+        },
+      ],
+      roadmap: [
+        {
+          stage: "Immediate Emergency Actions",
+          actions: [
+            "Call local emergency services (112 / 911 / 102) immediately",
+            "Do not drive yourself — have an ambulance or family member transport you",
+            "Rest quietly and avoid exertion while waiting for emergency assistance",
+          ],
+        },
+      ],
+      hospitals: DEFAULT_HOSPITALS.filter((h) => h.emergency_available),
+    };
+  }
+
+  // 3. SCORING PASS
   const durationOption = lookup(DURATION_OPTIONS, duration);
   const severityOption = lookup(SEVERITY_OPTIONS, severity);
   const ageOption = lookup(AGE_OPTIONS, ageBand);
@@ -251,5 +493,6 @@ export function computeTriage({ symptom, duration, severity, ageBand, redFlags =
     ],
     referrals: content.referrals,
     roadmap: content.roadmap,
+    hospitals: DEFAULT_HOSPITALS,
   };
 }

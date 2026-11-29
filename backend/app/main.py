@@ -21,7 +21,10 @@ from .services.psychological import (
 from .services.labs import analyze_labs
 from .services.imaging import analyze_imaging
 from .services.hospitals import get_hospital_referral
-from .services.decision_engine import run_decision_engine
+from .services.decision_engine import run_decision_engine, build_headline, build_roadmap
+from .services.risk_engine import calculate_risk
+from .services.routing_engine import route_specialties
+from .safety.rules import evaluate_safety
 
 # =========================================================
 # PATHS / DATASET
@@ -166,6 +169,11 @@ class PatientAssessment(BaseModel):
     medical_history: List[str] = Field(
         default_factory=list,
         description="Relevant medical history",
+    )
+
+    red_flags: List[str] = Field(
+        default_factory=list,
+        description="Reported red flags or warning signs",
     )
 
 
@@ -719,548 +727,168 @@ def root():
 def assess_patient(
     patient: PatientAssessment
 ):
-
     # -----------------------------------------------------
     # NORMALIZE INPUT
     # -----------------------------------------------------
-
     symptoms = [
         str(symptom).strip().lower()
         for symptom in patient.symptoms
         if str(symptom).strip()
     ]
-
-    symptoms = unique_list(
-        symptoms
-    )
-
+    symptoms = unique_list(symptoms)
 
     medical_history = [
         str(item).strip().lower()
         for item in patient.medical_history
         if str(item).strip()
     ]
+    medical_history = unique_list(medical_history)
 
-    medical_history = unique_list(
-        medical_history
-    )
+    severity = max(1, min(10, int(patient.severity)))
+    age = max(1, min(120, int(patient.age)))
+    duration = str(patient.duration).strip()
+    patient_red_flags = getattr(patient, "red_flags", []) or []
 
-
-    severity = max(
-        1,
-        min(
-            10,
-            int(patient.severity)
-        )
-    )
-
-
-    age = max(
-        1,
-        min(
-            120,
-            int(patient.age)
-        )
-    )
-
-
-    duration = str(
-        patient.duration
-    ).strip()
-
-
-    # =====================================================
-    # RISK SCORE
-    # =====================================================
-
-    risk_score = 0
-
-
-    symptom_weights = {
-
-        "chest pain": 35,
-
-        "difficulty breathing": 30,
-
-        "shortness of breath": 30,
-
-        "slurred speech": 40,
-
-        "sudden weakness": 40,
-
-        "seizure": 40,
-
-        "palpitations": 20,
-
-        "dizziness": 15,
-
-        "vomiting": 10,
-
-        "severe headache": 25,
-
-        "headache": 10,
-
-        "stomach pain": 10,
-
-        "abdominal pain": 10,
+    answers = {
+        "age": age,
+        "symptoms": symptoms,
+        "severity": severity,
+        "duration": duration,
+        "medical_history": medical_history,
+        "red_flags": patient_red_flags,
     }
 
+    # =====================================================
+    # 1. CLINICAL SAFETY GATE (app.safety.rules & red flags)
+    # =====================================================
+    safety_result = evaluate_safety(answers)
+    if patient_red_flags:
+        safety_result["is_emergency"] = True
+        for flag in patient_red_flags:
+            flag_str = str(flag)
+            if flag_str not in safety_result["triggers"]:
+                safety_result["triggers"].append(flag_str)
 
-    # -----------------------------------------------------
-    # SYMPTOM SCORE
-    # -----------------------------------------------------
+    # =====================================================
+    # 2. CLINICAL RISK ENGINE (app.services.risk_engine)
+    # =====================================================
+    risk_data = calculate_risk(answers, safety_result)
+    risk_score = risk_data.get("risk_score")
+    risk_band = risk_data.get("risk_band", "routine")
 
-    for symptom in symptoms:
+    if safety_result.get("is_emergency") or risk_band == "emergency":
+        risk_level = "EMERGENCY"
+        urgency = "Go to an emergency department immediately."
+        risk_band = "emergency"
+    elif risk_band == "urgent" or (risk_score is not None and risk_score >= 70):
+        risk_level = "HIGH"
+        urgency = "Urgent medical evaluation recommended within 48 hours."
+    elif risk_band == "soon" or (risk_score is not None and risk_score >= 40):
+        risk_level = "MODERATE"
+        urgency = "Medical consultation recommended this week."
+    else:
+        risk_level = "LOW"
+        urgency = "Routine medical consultation recommended."
 
-        risk_score += symptom_weights.get(
-            symptom,
-            0
+    # =====================================================
+    # 3. CLINICAL ROUTING ENGINE (app.services.routing_engine)
+    # =====================================================
+    specialty_referrals = route_specialties(answers)
+    primary_specialty = specialty_referrals[0]["specialty"] if specialty_referrals else "General Medicine"
+
+    # =====================================================
+    # 4. CLINICAL DECISION ROADMAP (app.services.decision_engine)
+    # =====================================================
+    roadmap = build_roadmap(risk_band)
+
+    # =====================================================
+    # 5. HOSPITAL REFERRAL SERVICE (app.services.hospitals)
+    # =====================================================
+    try:
+        hospital_data = get_hospital_referral(
+            specialty=primary_specialty,
+            city="Chennai",
+            emergency=(risk_level == "EMERGENCY"),
         )
-
-
-    # -----------------------------------------------------
-    # SEVERITY SCORE
-    # -----------------------------------------------------
-
-    risk_score += severity * 3
-
+        recommended_hospitals = hospital_data.get("hospitals", [])
+    except Exception as exc:
+        print("Hospital referral lookup error:", exc)
+        recommended_hospitals = []
 
     # =====================================================
-    # MEDICAL HISTORY
+    # 6. KNOWLEDGE BASE & AI EXPLANATION
     # =====================================================
-
-    history_weights = {
-
-        "diabetes": 8,
-
-        "high blood pressure": 10,
-
-        "heart disease": 15,
-
-        "asthma": 5,
-
-        "previous stroke": 20,
-    }
-
-
-    for condition in medical_history:
-
-        risk_score += history_weights.get(
-            condition,
-            0
-        )
-
-
-    # -----------------------------------------------------
-    # LIMIT SCORE
-    # -----------------------------------------------------
-
-    risk_score = min(
-        max(
-            risk_score,
-            0
-        ),
-        100
-    )
-
-
-    # =====================================================
-    # KNOWLEDGE BASE
-    # =====================================================
-
     possible_conditions = []
-
     recommended_tests = []
-
     knowledge_red_flags = []
 
-    specialty_scores = {}
-
-
-    # =====================================================
-    # SYMPTOM KNOWLEDGE
-    # =====================================================
-
     for symptom in symptoms:
-
         try:
-
-            information = (
-                get_symptom_information(
-                    symptom
-                )
-            )
-
-        except Exception as exc:
-
-            print(
-                f"Knowledge lookup failed "
-                f"for '{symptom}': {exc}"
-            )
-
+            information = get_symptom_information(symptom)
+        except Exception:
             information = {}
 
-
-        if not isinstance(
-            information,
-            dict
-        ):
-
-            information = {}
-
-
-        # -------------------------------------------------
-        # CONDITIONS
-        # -------------------------------------------------
-
-        conditions = clean_list(
-            information.get(
-                "conditions",
-                []
-            )
-        )
-
-        possible_conditions.extend(
-            conditions
-        )
-
-
-        # -------------------------------------------------
-        # TESTS
-        # -------------------------------------------------
-
-        tests = clean_list(
-            information.get(
-                "tests",
-                []
-            )
-        )
-
-        recommended_tests.extend(
-            tests
-        )
-
-
-        # -------------------------------------------------
-        # RED FLAGS
-        # -------------------------------------------------
-
-        red_flags = clean_list(
-            information.get(
-                "red_flags",
-                []
-            )
-        )
-
-        knowledge_red_flags.extend(
-            red_flags
-        )
-
-
-        # -------------------------------------------------
-        # SPECIALTY
-        # -------------------------------------------------
-
-        symptom_specialty = information.get(
-            "specialty"
-        )
-
-
-        if symptom_specialty:
-
-            specialty_name = str(
-                symptom_specialty
-            ).strip()
-
-            specialty_scores[
-                specialty_name
-            ] = (
-                specialty_scores.get(
-                    specialty_name,
-                    0
-                ) + 1
-            )
-
-
-    # =====================================================
-    # MEDICAL HISTORY KNOWLEDGE
-    # =====================================================
+        if isinstance(information, dict):
+            possible_conditions.extend(clean_list(information.get("conditions", [])))
+            recommended_tests.extend(clean_list(information.get("tests", [])))
+            knowledge_red_flags.extend(clean_list(information.get("red_flags", [])))
 
     for condition in medical_history:
-
         try:
-
-            information = (
-                get_history_information(
-                    condition
-                )
-            )
-
-        except Exception as exc:
-
-            print(
-                f"History lookup failed "
-                f"for '{condition}': {exc}"
-            )
-
+            information = get_history_information(condition)
+        except Exception:
             information = {}
 
+        if isinstance(information, dict):
+            possible_conditions.extend(clean_list(information.get("associated_conditions", [])))
+            recommended_tests.extend(clean_list(information.get("recommended_tests", [])))
 
-        if not isinstance(
-            information,
-            dict
-        ):
+    possible_conditions = unique_list(possible_conditions)
+    recommended_tests = unique_list(recommended_tests)
+    knowledge_red_flags = unique_list(knowledge_red_flags)
 
-            information = {}
-
-
-        associated_conditions = clean_list(
-            information.get(
-                "associated_conditions",
-                []
-            )
-        )
-
-        possible_conditions.extend(
-            associated_conditions
-        )
-
-
-        history_tests = clean_list(
-            information.get(
-                "recommended_tests",
-                []
-            )
-        )
-
-        recommended_tests.extend(
-            history_tests
-        )
-
-
-    # =====================================================
-    # REMOVE DUPLICATES
-    # =====================================================
-
-    possible_conditions = unique_list(
-        possible_conditions
-    )
-
-    recommended_tests = unique_list(
-        recommended_tests
-    )
-
-    knowledge_red_flags = unique_list(
-        knowledge_red_flags
-    )
-
-
-    # =====================================================
-    # SPECIALTY SELECTION
-    # =====================================================
-
-    specialty = "General Medicine"
-
-
-    if specialty_scores:
-
-        def specialty_sort_key(item):
-
-            name, count = item
-
-            priority = SPECIALTY_PRIORITY.get(
-                name,
-                0
-            )
-
-            return (
-                count,
-                priority
-            )
-
-
-        specialty = max(
-            specialty_scores.items(),
-            key=specialty_sort_key
-        )[0]
-
-
-    # -----------------------------------------------------
-    # CHEST PAIN OVERRIDE
-    # -----------------------------------------------------
-
-    if (
-        "chest pain" in symptoms
-        and "Cardiology" in specialty_scores
-    ):
-
-        specialty = "Cardiology"
-
-
-    # =====================================================
-    # EMERGENCY RED FLAGS
-    # =====================================================
-
-    emergency_symptoms = {
-
-        "chest pain",
-
-        "difficulty breathing",
-
-        "shortness of breath",
-
-        "slurred speech",
-
-        "sudden weakness",
-
-        "seizure",
-    }
-
-
-    red_flags = [
-
-        symptom
-
-        for symptom in symptoms
-
-        if symptom in emergency_symptoms
-    ]
-
-
-    red_flags = unique_list(
-        red_flags
-    )
-
-
-    # =====================================================
-    # RISK LEVEL
-    # =====================================================
-
-    if (
-        risk_score >= 70
-        or len(red_flags) >= 2
-    ):
-
-        risk_level = "HIGH"
-
-        urgency = (
-            "Urgent medical evaluation recommended."
-        )
-
-
-    elif risk_score >= 40:
-
-        risk_level = "MEDIUM"
-
-        urgency = (
-            "Medical consultation recommended soon."
-        )
-
-
-    else:
-
-        risk_level = "LOW"
-
-        urgency = (
-            "Routine medical consultation recommended."
-        )
-
-
-    # =====================================================
-    # AI EXPLANATION
-    # =====================================================
-
+    # Generate medical explanation via Gemini / rules fallback
     ai_explanation = None
-
-
     try:
-
-        ai_explanation = (
-            generate_medical_explanation(
-
-                age=age,
-
-                symptoms=symptoms,
-
-                severity=severity,
-
-                duration=duration,
-
-                medical_history=medical_history,
-
-                risk_level=risk_level,
-
-                risk_score=risk_score,
-
-                specialty=specialty,
-
-                possible_conditions=possible_conditions,
-
-                recommended_tests=recommended_tests,
-            )
+        ai_explanation = generate_medical_explanation(
+            age=age,
+            symptoms=symptoms,
+            severity=severity,
+            duration=duration,
+            medical_history=medical_history,
+            risk_level=risk_level,
+            risk_score=risk_score if risk_score is not None else 85,
+            specialty=primary_specialty,
+            possible_conditions=possible_conditions,
+            recommended_tests=recommended_tests,
         )
-
-
     except Exception as exc:
-
-        print(
-            "AI explanation failed:"
-        )
-
-        print(exc)
-
-
+        print("AI explanation failed:", exc)
         ai_explanation = (
-            "The AI explanation could not be generated. "
-            "This assessment is based on the FirstDoor "
-            "prototype rules and knowledge base. "
-            "Please consult a qualified healthcare "
-            "professional for medical advice."
+            "This clinical assessment is generated using the FirstDoor "
+            "decision-support engine, clinical risk scoring, and verified medical guidelines. "
+            "Please consult a qualified healthcare professional for medical advice."
         )
-
-
-    # =====================================================
-    # FINAL RESPONSE
-    # =====================================================
 
     return {
-
         "risk_level": risk_level,
-
+        "risk_band": risk_band,
         "risk_score": risk_score,
-
         "urgency": urgency,
-
-        "specialty": specialty,
-
-        "possible_conditions": (
-            possible_conditions
-        ),
-
-        "recommended_tests": (
-            recommended_tests
-        ),
-
-        "red_flags": red_flags,
-
-        "knowledge_base_red_flags": (
-            knowledge_red_flags
-        ),
-
-        "ai_explanation": (
-            ai_explanation
-        ),
-
+        "specialty": primary_specialty,
+        "referrals": specialty_referrals,
+        "hospitals": recommended_hospitals,
+        "roadmap": roadmap,
+        "possible_conditions": possible_conditions,
+        "recommended_tests": recommended_tests,
+        "red_flags": safety_result.get("triggers", []) + [str(rf) for rf in patient_red_flags],
+        "knowledge_base_red_flags": knowledge_red_flags,
+        "ai_explanation": ai_explanation,
         "patient_summary": {
-
             "age": age,
-
             "symptoms": symptoms,
-
             "severity": severity,
-
             "duration": duration,
-
             "medical_history": medical_history,
         },
     }

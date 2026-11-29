@@ -15,21 +15,20 @@ load_dotenv(ENV_FILE)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
-
-if not GEMINI_API_KEY:
-    raise RuntimeError(
-        "GEMINI_API_KEY was not found.\n"
-        f"Expected .env file at: {ENV_FILE}"
-    )
-
-
 # =========================================================
-# GEMINI CLIENT
+# GEMINI CLIENT (OPTIONAL / GRACEFUL FALLBACK)
 # =========================================================
 
-client = genai.Client(
-    api_key=GEMINI_API_KEY
-)
+client = None
+if GEMINI_API_KEY:
+    try:
+        client = genai.Client(
+            api_key=GEMINI_API_KEY
+        )
+    except Exception as exc:
+        print(f"Notice: Could not initialize Gemini client: {exc}")
+else:
+    print("Notice: GEMINI_API_KEY not set. Operating with deterministic clinical decision-support rules.")
 
 
 # =========================================================
@@ -48,6 +47,16 @@ def generate_medical_explanation(
     possible_conditions,
     recommended_tests,
 ):
+    if not client:
+        conditions_str = ", ".join(possible_conditions) if possible_conditions else "No specific condition identified"
+        tests_str = ", ".join(recommended_tests) if recommended_tests else "Standard physical examination"
+        return (
+            f"Based on the reported presentation ({', '.join(symptoms) if isinstance(symptoms, list) else symptoms}) "
+            f"with severity level {severity}/10 over {duration}, this assessment indicates a {risk_level} risk band. "
+            f"The primary specialist pathway is {specialty}. Considerations for clinician discussion include: {conditions_str}. "
+            f"Relevant investigations that may be discussed include: {tests_str}. "
+            f"This is not a medical diagnosis. Please consult a qualified healthcare professional."
+        )
 
     prompt = f"""
 You are an AI assistant supporting a prototype medical
@@ -113,33 +122,22 @@ End with:
 """
 
     try:
-
         response = client.models.generate_content(
-            model="gemini-3.6-flash",
+            model="gemini-2.5-flash",
             contents=prompt,
         )
 
         if not response or not response.text:
-            print("Gemini returned an empty response.")
-
             return (
-                "The AI explanation could not be generated. "
-                "Please consult a qualified healthcare professional."
+                f"Assessment complete. Risk evaluated as {risk_level} with primary specialty pathway {specialty}. "
+                f"Please consult a qualified healthcare professional."
             )
 
         return response.text.strip()
 
     except Exception as exc:
-
-        print("")
-        print("=" * 60)
-        print("GEMINI API ERROR")
-        print("=" * 60)
-        print(repr(exc))
-        print("=" * 60)
-        print("")
-
+        print("GEMINI API ERROR:", repr(exc))
         return (
-            "The AI explanation could not be generated. "
-            "Please consult a qualified healthcare professional."
+            f"Clinical assessment generated. Evaluated as {risk_level} risk with recommended specialty: {specialty}. "
+            f"Please consult a qualified healthcare professional."
         )

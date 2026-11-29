@@ -1,35 +1,79 @@
 [
   {
     "id": "hospital_001",
-    "name": "City General Hospital",
+    "name": "Apollo Hospitals",
     "city": "Chennai",
     "specialties": [
       "General Medicine",
       "Cardiology",
       "Neurology",
-      "Emergency Medicine"
+      "Pulmonology",
+      "Gastroenterology",
+      "Emergency Medicine",
+      "Nephrology",
+      "Orthopaedics"
     ],
     "emergency_available": true
   },
   {
     "id": "hospital_002",
+    "name": "Fortis Malar Hospital",
+    "city": "Chennai",
+    "specialties": [
+      "General Medicine",
+      "Cardiology",
+      "Pulmonology",
+      "Neurology",
+      "Emergency Medicine",
+      "Endocrinology"
+    ],
+    "emergency_available": true
+  },
+  {
+    "id": "hospital_003",
+    "name": "MIOT International",
+    "city": "Chennai",
+    "specialties": [
+      "Orthopaedics",
+      "Pulmonology",
+      "Cardiology",
+      "Emergency Medicine",
+      "Gastroenterology"
+    ],
+    "emergency_available": true
+  },
+  {
+    "id": "hospital_004",
     "name": "Care Multispecialty Hospital",
     "city": "Chennai",
     "specialties": [
       "General Medicine",
       "Psychiatry",
       "Endocrinology",
-      "Dermatology"
+      "Dermatology",
+      "ENT",
+      "Emergency Medicine"
     ],
     "emergency_available": true
   },
   {
-    "id": "hospital_003",
+    "id": "hospital_005",
+    "name": "Eye Care & Ophthalmology Institute",
+    "city": "Chennai",
+    "specialties": [
+      "Ophthalmology",
+      "General Medicine"
+    ],
+    "emergency_available": true
+  },
+  {
+    "id": "hospital_006",
     "name": "Community Health Centre",
     "city": "Chennai",
     "specialties": [
       "General Medicine",
-      "Mental Health"
+      "Mental Health",
+      "Psychiatry"
     ],
     "emergency_available": false
   }

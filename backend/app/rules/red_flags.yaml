@@ -1,100 +1,446 @@
-version: "1.0"
+version: "2.0"
+
+# ==============================================================================
+# FirstDoor Clinical Safety Layer — Emergency Red Flags Knowledge Base
+#
+# This file defines critical red-flag rules that signal potential medical
+# emergencies requiring immediate clinical assessment or emergency care.
+#
+# Rule Principles:
+# 1. Deterministic safety: Red-flag checks precede any heuristic or AI logic.
+# 2. Generalization: Covers varied patient phrasing, colloquial descriptions,
+#    and clinical symptom presentations.
+# 3. Fail-safe: When in doubt, potential emergency indicators trigger immediate
+#    emergency care recommendations rather than routine scheduling.
+# ==============================================================================
 
 red_flags:
 
+  # ----------------------------------------------------------------------------
+  # 1. CARDIOVASCULAR / ACUTE CORONARY SYNDROME
+  # ----------------------------------------------------------------------------
   chest_pain:
+    category: "Cardiovascular"
+    emergency: true
+    headline: "Chest symptoms may indicate an acute cardiovascular emergency."
+    rationale: "Chest pain, pressure, tightness, or pain radiating to the jaw, neck, back, or left arm can be signs of myocardial infarction (heart attack) or aortic dissection."
+    recommended_action: "Call emergency services (e.g. 911 / 112 / 102) immediately. Do not drive yourself."
     keywords:
       - chest pain
       - chest pressure
       - chest tightness
+      - chest heaviness
       - chest discomfort
-    emergency: true
-    headline: "Chest symptoms may require immediate medical attention."
-    rationale: "Chest pain, pressure, tightness, or discomfort can indicate a potentially serious condition."
+      - crushing chest pain
+      - squeezing in chest
+      - heaviness in chest
+      - tight chest
+      - pressure in chest
+      - elephant on chest
+      - pain radiating to left arm
+      - pain spreading to arm
+      - pain radiating to jaw
+      - pain spreading to neck
+      - pain radiating to back
+      - sudden chest ache
+      - burning chest pressure
+      - heart attack symptoms
+      - angina attack
+      - severe chest ache
+      - ripping chest pain
+      - tearing pain in chest
 
+  # ----------------------------------------------------------------------------
+  # 2. RESPIRATORY / AIRWAY COMPROMISE
+  # ----------------------------------------------------------------------------
   severe_breathlessness:
+    category: "Respiratory"
+    emergency: true
+    headline: "Severe breathing difficulty requires immediate emergency medical attention."
+    rationale: "Acute dyspnea, airway obstruction, or respiratory failure can rapidly progress to life-threatening hypoxia."
+    recommended_action: "Call emergency services immediately. Sit upright in a comfortable position while waiting."
     keywords:
       - severe shortness of breath
       - severe breathlessness
       - cannot breathe
+      - can't breathe
+      - unable to breathe
       - difficulty breathing
       - struggling to breathe
-      - unable to breathe
-    emergency: true
-    headline: "Severe breathing difficulty requires immediate medical attention."
-    rationale: "Severe or rapidly worsening breathing difficulty can be an emergency."
+      - fighting for breath
+      - gasping for air
+      - suffocating feeling
+      - sensation of suffocating
+      - breathless at rest
+      - short of breath sitting still
+      - sudden acute breathlessness
+      - blue lips
+      - lips turning blue
+      - blue fingertips
+      - cyanosis
+      - stridor
+      - choking
+      - airway closing
+      - severe wheezing unable to speak
+      - breathing stopped
 
-  loss_of_consciousness:
-    keywords:
-      - loss of consciousness
-      - unconscious
-      - passed out
-      - fainted
-      - fainting
-    emergency: true
-    headline: "Loss of consciousness requires urgent medical evaluation."
-    rationale: "Unexplained loss of consciousness can have serious causes."
-
-  severe_bleeding:
-    keywords:
-      - severe bleeding
-      - heavy bleeding
-      - bleeding heavily
-      - uncontrollable bleeding
-    emergency: true
-    headline: "Severe bleeding requires immediate medical attention."
-    rationale: "Heavy or uncontrolled bleeding can become life-threatening."
-
+  # ----------------------------------------------------------------------------
+  # 3. NEUROLOGICAL / STROKE WARNING SIGNS
+  # ----------------------------------------------------------------------------
   stroke_warning:
+    category: "Neurological"
+    emergency: true
+    headline: "Sudden neurological deficits require immediate stroke evaluation."
+    rationale: "Sudden focal weakness, numbness, facial droop, or speech impairment are classic indicators of acute stroke or transient ischemic attack (TIA) where every minute counts."
+    recommended_action: "Call emergency medical services immediately. Note the exact time symptoms started (FAST protocol)."
     keywords:
       - sudden weakness
       - sudden numbness
       - facial drooping
-      - difficulty speaking
+      - face drooping
+      - face droop
+      - mouth drooping
       - slurred speech
+      - speech is slurred
+      - difficulty speaking
+      - trouble speaking
+      - unable to speak
+      - cannot speak
+      - words garbled
       - sudden confusion
+      - one side of body weak
+      - weakness in one arm
+      - numbness in one arm
+      - unable to lift arm
+      - sudden loss of balance
+      - sudden clumsiness
+      - sudden blindness
       - sudden vision loss
-    emergency: true
-    headline: "Sudden neurological symptoms require immediate medical attention."
-    rationale: "Sudden weakness, speech difficulty, facial drooping, or similar symptoms may indicate a neurological emergency."
+      - sudden double vision
+      - stroke symptoms
+      - mini stroke
+      - transient ischemic attack
 
+  # ----------------------------------------------------------------------------
+  # 4. NEUROLOGICAL / LOSS OF CONSCIOUSNESS & SYNCOPE
+  # ----------------------------------------------------------------------------
+  loss_of_consciousness:
+    category: "Neurological"
+    emergency: true
+    headline: "Loss of consciousness requires urgent medical evaluation."
+    rationale: "Unexplained fainting, syncope, or loss of responsiveness can arise from cardiac arrhythmias, stroke, severe trauma, or acute neurological conditions."
+    recommended_action: "Place the person in the recovery position if breathing. Call emergency services immediately."
+    keywords:
+      - loss of consciousness
+      - lost consciousness
+      - unconscious
+      - unconsciousness
+      - passed out
+      - passing out
+      - fainted
+      - fainting spell
+      - blackout
+      - blacked out
+      - unresponsive
+      - unresponsiveness
+      - fell unconscious
+      - collapsed
+      - sudden collapse
+      - cannot wake up
+      - won't wake up
+      - stupor
+      - comatose
+
+  # ----------------------------------------------------------------------------
+  # 5. NEUROLOGICAL / SEIZURES
+  # ----------------------------------------------------------------------------
   seizure:
+    category: "Neurological"
+    emergency: true
+    headline: "A seizure or active convulsions require urgent emergency evaluation."
+    rationale: "Prolonged, repetitive, or first-time seizures can indicate status epilepticus, head trauma, stroke, intracranial infection, or electrolyte disturbances."
+    recommended_action: "Ensure the person is safe from sharp objects. Do not put anything in their mouth. Call emergency services."
     keywords:
       - seizure
+      - seizures
+      - having a seizure
       - convulsion
       - convulsions
-    emergency: true
-    headline: "A seizure requires urgent medical evaluation."
-    rationale: "A seizure, particularly a first or prolonged seizure, requires prompt medical assessment."
+      - violent shaking
+      - shaking uncontrollably
+      - body jerking uncontrollably
+      - epileptic fit
+      - grand mal
+      - seizing
+      - tonic clonic
+      - prolonged seizure
+      - post-ictal confusion
 
+  # ----------------------------------------------------------------------------
+  # 6. NEUROLOGICAL / THUNDERCLAP HEADACHE & MENINGISM
+  # ----------------------------------------------------------------------------
+  thunderclap_headache:
+    category: "Neurological"
+    emergency: true
+    headline: "Sudden explosive headache or neck stiffness requires emergency investigation."
+    rationale: "A sudden, maximum-intensity 'thunderclap' headache or severe headache with neck stiffness and fever may indicate a subarachnoid hemorrhage, meningitis, or intracranial aneurysm."
+    recommended_action: "Seek immediate emergency department evaluation. Avoid taking aspirin before medical imaging."
+    keywords:
+      - thunderclap headache
+      - worst headache of my life
+      - worst headache ever
+      - sudden severe headache
+      - explosive headache
+      - sudden excruciating head pain
+      - sudden extreme headache
+      - severe headache with stiff neck
+      - stiff neck with high fever
+      - neck stiffness and fever
+      - rash that does not fade under glass
+      - non-blanching rash
+      - purple rash with fever
+      - headache with photophobia and fever
+
+  # ----------------------------------------------------------------------------
+  # 7. HEMORRHAGE / SEVERE EXTERNAL BLEEDING
+  # ----------------------------------------------------------------------------
+  severe_bleeding:
+    category: "Hemorrhage"
+    emergency: true
+    headline: "Severe or uncontrolled bleeding requires immediate emergency intervention."
+    rationale: "Rapid arterial or heavy venous hemorrhage can swiftly result in hypovolemic shock, organ failure, and death."
+    recommended_action: "Apply firm, continuous direct pressure with a clean cloth. Call emergency services immediately."
+    keywords:
+      - severe bleeding
+      - heavy bleeding
+      - bleeding heavily
+      - bleeding won't stop
+      - bleeding will not stop
+      - bleeding that won't stop
+      - bleeding profusely
+      - uncontrollable bleeding
+      - arterial bleeding
+      - spurting blood
+      - blood spurting out
+      - blood pouring out
+      - hemorrhaging
+      - massive bleeding
+      - deep laceration bleeding heavily
+
+  # ----------------------------------------------------------------------------
+  # 8. HEMORRHAGE / GASTROINTESTINAL & PULMONARY BLEEDING
+  # ----------------------------------------------------------------------------
+  internal_bleeding:
+    category: "Hemorrhage"
+    emergency: true
+    headline: "Vomiting or coughing blood indicates serious internal bleeding."
+    rationale: "Active hematemesis, large-volume hemoptysis, or severe gastrointestinal bleeding indicates potential ulcer perforation, esophageal varices, or pulmonary hemorrhage."
+    recommended_action: "Do not eat or drink anything. Seek emergency medical attention immediately."
+    keywords:
+      - vomiting blood
+      - threw up blood
+      - throwing up blood
+      - blood in vomit
+      - coffee ground vomit
+      - coffee ground emesis
+      - hematemesis
+      - coughing up blood
+      - coughing blood
+      - hemoptysis
+      - spitting up blood
+      - large amounts of blood in cough
+      - black tarry stools
+      - melena
+      - massive rectal bleeding
+      - blood pouring from rectum
+
+  # ----------------------------------------------------------------------------
+  # 9. ALLERGIC / ANAPHYLAXIS
+  # ----------------------------------------------------------------------------
   severe_allergic_reaction:
+    category: "Immunology / Allergy"
+    emergency: true
+    headline: "Possible anaphylaxis requires immediate emergency treatment."
+    rationale: "Anaphylaxis causes airway edema, bronchospasm, and cardiovascular collapse within minutes of exposure to an allergen."
+    recommended_action: "Administer an epinephrine auto-injector (EpiPen) immediately if available. Call emergency services right away."
     keywords:
       - severe allergic reaction
       - anaphylaxis
+      - anaphylactic shock
       - swelling of throat
+      - throat swelling
+      - throat closing up
+      - feeling throat close
       - swelling of tongue
-      - difficulty breathing after allergy
-    emergency: true
-    headline: "Possible severe allergic reaction requires immediate medical attention."
-    rationale: "Airway swelling or breathing difficulty associated with an allergic reaction can rapidly become life-threatening."
+      - tongue swelling
+      - swollen tongue
+      - swollen lips and breathing difficulty
+      - face swelling with difficulty breathing
+      - hives with shortness of breath
+      - wheezing after insect sting
+      - allergic reaction cannot breathe
+      - allergic reaction trouble breathing
 
+  # ----------------------------------------------------------------------------
+  # 10. GASTROINTESTINAL / ACUTE ABDOMEN
+  # ----------------------------------------------------------------------------
   severe_abdominal_pain:
+    category: "Gastrointestinal"
+    emergency: true
+    headline: "Severe acute abdominal pain requires urgent surgical or clinical evaluation."
+    rationale: "Sudden unbearable abdominal pain or a rigid, board-like abdomen can indicate peritonitis, bowel perforation, ruptured appendix, or ruptured abdominal aortic aneurysm."
+    recommended_action: "Seek emergency department care immediately. Do not consume food, water, or pain medication until examined."
     keywords:
       - severe abdominal pain
       - severe stomach pain
+      - severe belly pain
       - unbearable abdominal pain
       - unbearable stomach pain
-    emergency: true
-    headline: "Severe abdominal pain requires urgent medical evaluation."
-    rationale: "Severe or rapidly worsening abdominal pain can have serious causes."
+      - unbearable belly pain
+      - acute abdominal pain
+      - excruciating abdominal pain
+      - agonizing stomach pain
+      - rigid abdomen
+      - board like abdomen
+      - board-like stomach
+      - hard tender belly
+      - severe lower right abdominal pain with fever
+      - sudden sharp agonizing stomach pain
+      - stomach pain with fainting
 
+  # ----------------------------------------------------------------------------
+  # 11. INFECTION / SEPSIS & SEPTIC SHOCK
+  # ----------------------------------------------------------------------------
+  sepsis_warning:
+    category: "Infectious Disease"
+    emergency: true
+    headline: "Signs of potential sepsis require urgent medical intervention."
+    rationale: "Sepsis is a life-threatening organ dysfunction caused by a dysregulated host response to infection that can rapidly decline into septic shock."
+    recommended_action: "Call emergency medical services immediately and inform them of suspected sepsis."
+    keywords:
+      - sepsis
+      - septic shock
+      - dangerously high fever with confusion
+      - high fever with extreme shivering
+      - severe chills with confusion
+      - hypothermia with confusion
+      - mottled skin and rapid breathing
+      - pale clammy skin with rapid heartbeat
+      - extreme shivering with rapid breathing
+      - severe infection with dizziness and confusion
+      - barely responsive with high fever
+
+  # ----------------------------------------------------------------------------
+  # 12. OBSTETRICS / PREGNANCY EMERGENCIES
+  # ----------------------------------------------------------------------------
+  pregnancy_emergency:
+    category: "Obstetrics"
+    emergency: true
+    headline: "Pregnancy-related acute bleeding or severe pain requires immediate attention."
+    rationale: "Heavy bleeding, severe pelvic cramping, or hypertensive crisis in pregnancy can indicate miscarriage, ectopic pregnancy, or pre-eclampsia."
+    recommended_action: "Proceed directly to the nearest maternity emergency department or hospital."
+    keywords:
+      - pregnant with heavy bleeding
+      - pregnant bleeding heavily
+      - heavy vaginal bleeding while pregnant
+      - vaginal bleeding in pregnancy
+      - severe abdominal pain while pregnant
+      - ectopic pregnancy symptoms
+      - severe pelvic pain and pregnant
+      - pregnancy with sudden vision changes and headache
+      - severe headache and swelling in pregnancy
+
+  # ----------------------------------------------------------------------------
+  # 13. TRAUMA / MAJOR PHYSICAL INJURIES
+  # ----------------------------------------------------------------------------
+  severe_trauma:
+    category: "Trauma"
+    emergency: true
+    headline: "Major traumatic injury requires immediate emergency assessment."
+    rationale: "Penetrating wounds, open fractures, severe cranial trauma, or potential spinal injuries carry high risks of irreversible harm or mortality."
+    recommended_action: "Keep the person immobilized, especially the head and neck. Call emergency services."
+    keywords:
+      - major trauma
+      - severe head injury
+      - head injury with vomiting
+      - head injury loss of consciousness
+      - open fracture
+      - bone sticking out
+      - bone through skin
+      - penetrating wound
+      - stab wound
+      - gunshot wound
+      - severe burn
+      - third degree burn
+      - deep burns covering body
+      - suspected spinal injury
+      - neck injury unable to move limbs
+
+  # ----------------------------------------------------------------------------
+  # 14. TOXICOLOGY / POISONING & OVERDOSE
+  # ----------------------------------------------------------------------------
+  poisoning_overdose:
+    category: "Toxicology"
+    emergency: true
+    headline: "Suspected poisoning or overdose requires immediate emergency intervention."
+    rationale: "Toxic chemical ingestion, drug overdoses, or poisonous exposures can cause respiratory arrest, cardiac arrhythmias, or organ damage."
+    recommended_action: "Contact Poison Control and emergency services immediately. Keep the container or substance bottle available."
+    keywords:
+      - swallowed poison
+      - drank poison
+      - ingested poison
+      - drug overdose
+      - accidental overdose
+      - swallowed bleach
+      - chemical ingestion
+      - drank chemical
+      - carbon monoxide poisoning
+      - intentionally took too many pills
+      - overdosed on medication
+      - swallowed toxic cleaning product
+
+  # ----------------------------------------------------------------------------
+  # 15. OPHTHALMOLOGY / ACUTE VISION EMERGENCIES
+  # ----------------------------------------------------------------------------
+  vision_emergency:
+    category: "Ophthalmology"
+    emergency: true
+    headline: "Acute vision loss or chemical eye injury requires emergency attention."
+    rationale: "Sudden painless vision loss, acute glaucoma attacks, or chemical ocular splashes can cause permanent blindness without immediate intervention."
+    recommended_action: "For chemical splashes, flush the eye continuously with clean water for 15 minutes while seeking urgent emergency care."
+    keywords:
+      - sudden blindness
+      - sudden vision loss
+      - sudden loss of sight
+      - chemical splash in eye
+      - acid in eye
+      - alkali in eye
+      - chemical in eye
+      - penetrating eye injury
+      - foreign object stuck in eye
+      - severe eye pain with sudden vision loss
+      - black curtain over vision
+
+  # ----------------------------------------------------------------------------
+  # 16. PSYCHIATRIC / ACUTE CRISIS & SUICIDAL INTENT
+  # ----------------------------------------------------------------------------
   suicidal_intent:
+    category: "Mental Health / Crisis"
+    emergency: true
+    headline: "Immediate crisis support is required."
+    rationale: "Expressions of imminent self-harm, suicidal intent, or crisis require urgent intervention and protective support."
+    recommended_action: "Call a crisis helpline (such as Tele-MANAS 14416 / 988) or emergency services immediately. Do not stay alone."
     keywords:
       - want to kill myself
       - going to kill myself
       - plan to kill myself
       - suicide plan
       - intend to die
-    emergency: true
-    headline: "Immediate crisis support is required."
-    rationale: "Expressions of imminent self-harm or suicidal intent require immediate crisis escalation."
+      - want to end my life
+      - thinking of killing myself
+      - planning suicide
+      - going to commit suicide
+      - feeling like ending it all
+      - urge to hurt myself
+      - cannot keep myself safe
+      - self-harm crisis

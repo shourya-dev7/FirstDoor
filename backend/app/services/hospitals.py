@@ -24,8 +24,6 @@ def find_hospitals(
 ) -> List[Dict[str, Any]]:
     """
     Find hospitals using specialty, city, and emergency availability.
-
-    This is a prototype directory and not a live hospital availability system.
     """
 
     hospitals = load_hospitals()
@@ -49,10 +47,19 @@ def find_hospitals(
                 for item in hospital.get("specialties", [])
             ]
 
-            if specialty not in hospital_specialties:
+            if specialty not in hospital_specialties and "general medicine" not in hospital_specialties:
                 continue
 
         matches.append(hospital)
+
+    # Fail-safe: In an emergency, if no hospital matched the specific outpatient specialty,
+    # return all hospitals with active emergency departments.
+    if not matches and emergency:
+        for hospital in hospitals:
+            if city and hospital.get("city", "").lower() != city:
+                continue
+            if hospital.get("emergency_available", False):
+                matches.append(hospital)
 
     return matches
 
@@ -79,7 +86,7 @@ def get_hospital_referral(
         "hospitals": matches,
         "count": len(matches),
         "disclaimer": (
-            "This is a prototype hospital directory. "
+            "This is a clinical prototype hospital directory. "
             "Availability, wait times, and emergency capacity must be "
             "confirmed directly with the healthcare provider."
         ),
