@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { CRISIS_SUPPORT } from "../lib/screeningInstruments";
 
@@ -87,6 +87,47 @@ const BAND = {
 
 const SCORED_BANDS = ["emergency", "urgent", "soon", "routine"];
 
+// The last real result is kept for the browser tab so a refresh does not lose it.
+const STORAGE_KEY = "firstdoor:lastResult";
+
+function isStorableResult(value) {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      typeof value.risk_band === "string" &&
+      Array.isArray(value.drivers) &&
+      Array.isArray(value.referrals) &&
+      Array.isArray(value.roadmap)
+  );
+}
+
+function readStoredResult() {
+  try {
+    const raw = window.sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return isStorableResult(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredResult(value) {
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // Storage unavailable (private mode, quota): the result still shows now.
+  }
+}
+
+function clearStoredResult() {
+  try {
+    window.sessionStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing to clear if storage is unavailable.
+  }
+}
+
 function normalizeSupport(raw) {
   const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : [];
 
@@ -117,9 +158,18 @@ function normalizeSupport(raw) {
 export default function Result() {
   const location = useLocation();
   const fromIntake = location.state?.result ?? null;
+  const [stored] = useState(() => (fromIntake ? null : readStoredResult()));
   const [preview, setPreview] = useState(null);
 
-  const data = fromIntake ?? preview;
+  useEffect(() => {
+    if (isStorableResult(fromIntake)) saveStoredResult(fromIntake);
+  }, [fromIntake]);
+
+  // "Real" means it came from the intake (now or before a refresh);
+  // anything else on screen is sample data.
+  const real = fromIntake ?? stored;
+  const isReal = Boolean(real);
+  const data = real ?? preview;
   const isCrisis = data?.risk_band === "crisis";
   const isMinor = data?.risk_band === "minor_support";
   const isHalted = isCrisis || isMinor;
@@ -288,6 +338,17 @@ export default function Result() {
         .rs-new-btn:focus-visible { outline: 2px solid #123038; outline-offset: 3px; }
         .rs-new-note { font-size: 13px; color: #6F7E7E; line-height: 1.5; }
 
+        /* ── Print or save as PDF ── */
+        .rs-print {
+          margin-top: 26px;
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          flex-wrap: wrap;
+        }
+        .rs-print-note { font-size: 13px; color: #6F7E7E; line-height: 1.5; }
+        .rs-print-line { display: none; }
+
         @media (max-width: 600px) {
           .rs-crisis-head { font-size: 27px; }
           .rs-tel { font-size: 26px; }
@@ -300,6 +361,16 @@ export default function Result() {
           .rs-da { text-align: left; }
           .rs-new-btn { width: 100%; text-align: center; }
           .rs-hosp-top { flex-direction: column; align-items: flex-start; gap: 6px; }
+        }
+
+        @media print {
+          body, .rs { background: #fff; color: #123038; min-height: 0; }
+          .rs-wrap { max-width: none; padding: 0; }
+          .rs-card { background: #fff; box-shadow: none; padding: 0; border-radius: 0; }
+          .rs-bar, .rs-foot, .rs-toggle, .rs-print, .rs-new-triage, .rs-dev,
+          button { display: none !important; }
+          .rs-sec, .rs-stage, .rs-ref, .rs-hosp-card, .rs-help { break-inside: avoid; page-break-inside: avoid; }
+          .rs-print-line { display: block; font-size: 11px; color: #6D7E7F; margin-bottom: 14px; }
         }
       `}</style>
 
@@ -366,7 +437,7 @@ export default function Result() {
 
               {/* Start another triage */}
               <div className="rs-new-triage">
-                <Link className="rs-new-btn" to="/intake">Start another triage</Link>
+                <Link className="rs-new-btn" to="/intake" onClick={clearStoredResult}>Start another triage</Link>
                 <span className="rs-new-note">Assess a different concern from the beginning.</span>
               </div>
             </div>
@@ -375,6 +446,9 @@ export default function Result() {
           {/* ── Normal result (emergency / urgent / soon / routine) ── */}
           {data && !isHalted && (
             <div className="rs-card">
+              <p className="rs-print-line">
+                FirstDoor triage summary · printed {new Date().toLocaleDateString()}
+              </p>
               <span
                 className="rs-band"
                 style={{ color: band.fg, background: band.bg, boxShadow: `inset 0 0 0 1px ${band.line}` }}
@@ -410,8 +484,8 @@ export default function Result() {
               {data.referrals && data.referrals.length > 0 && (
                 <section className="rs-sec">
                   <p className="rs-label">{isEmergency ? "Relevant Specialty Pathway" : "Who to see"}</p>
-                  {data.referrals.map((r) => (
-                    <div className="rs-ref" key={r.rank}>
+                  {data.referrals.map((r, n) => (
+                    <div className="rs-ref" key={`${r.rank}-${n}`}>
                       <span className="rs-rank">{r.rank}</span>
                       <div>
                         <p className="rs-spec">{r.specialty}</p>
@@ -473,19 +547,28 @@ export default function Result() {
                 Bring this summary to your consultation.
               </p>
 
+              {isReal && (
+                <div className="rs-print">
+                  <button className="rs-ghost" type="button" onClick={() => window.print()}>
+                    Print or save as PDF
+                  </button>
+                  <span className="rs-print-note">Take a copy to your appointment.</span>
+                </div>
+              )}
+
               {/* Start another triage */}
               <div className="rs-new-triage">
-                <Link className="rs-new-btn" to="/intake">Start another triage</Link>
+                <Link className="rs-new-btn" to="/intake" onClick={clearStoredResult}>Start another triage</Link>
                 <span className="rs-new-note">Assess a different concern from the beginning.</span>
               </div>
             </div>
           )}
 
-          {data && !isHalted && !fromIntake && (
+          {data && !isHalted && !isReal && (
             <p className="rs-foot">
               <button
                 className="rs-toggle"
-                onClick={() => setPreview(isEmergency ? SAMPLE_EMERGENCY : SAMPLE)}
+                onClick={() => setPreview(isEmergency ? SAMPLE : SAMPLE_EMERGENCY)}
               >
                 Preview {isEmergency ? "urgent" : "emergency"} result
               </button>

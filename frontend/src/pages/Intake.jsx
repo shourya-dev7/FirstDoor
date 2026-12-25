@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AGE_OPTIONS,
@@ -8,7 +8,7 @@ import {
   SEVERITY_OPTIONS,
   computeTriage,
 } from "../lib/placeholderTriage";
-import { fetchBackendTriage } from "../lib/backendTriage";
+import { fetchBackendTriage, mergeDrivers } from "../lib/backendTriage";
 import {
   INSTRUMENTS,
   INSTRUMENT_ROUTING_OPTIONS,
@@ -221,20 +221,18 @@ export default function Intake() {
           // emergency. If the red-flag gate fired locally, risk_band remains
           // emergency, while incorporating the clinical referrals and hospitals from remote.
           if (remote) {
+            // The person's own answers always lead the "Why this result" list.
+            const drivers = mergeDrivers(localResult.drivers, remote.drivers);
+
             if (localResult.risk_band === "emergency") {
               result = {
                 ...remote,
                 risk_band: "emergency",
                 headline: remote.headline || "Go to an emergency department now.",
-                drivers: [
-                  ...localResult.drivers,
-                  ...(remote.drivers || []).filter(
-                    (rd) => !localResult.drivers.some((ld) => ld.question_id === rd.question_id)
-                  ),
-                ],
+                drivers,
               };
             } else {
-              result = remote;
+              result = { ...remote, drivers };
             }
           }
         } catch (error) {

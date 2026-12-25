@@ -7,7 +7,7 @@
  * - Hospital Referral Service
  */
 
-import { AGE_OPTIONS, DEFAULT_HOSPITALS } from "./placeholderTriage.js";
+import { AGE_OPTIONS, DEFAULT_HOSPITALS, NONE_OF_THESE } from "./placeholderTriage.js";
 
 const REMOTE_BACKEND_URL = "https://firstdoor.onrender.com/api/assess";
 const REMOTE_HEALTH_URL = "https://firstdoor.onrender.com/health";
@@ -66,19 +66,16 @@ function convertBackendResult(result, symptom) {
 
   const risk_band = mapRiskLevel(result.risk_level || result.risk_band);
 
-  const drivers = [
-    {
+  // Only rows that add information. Urgency is already the headline, so it
+  // is not repeated here, and there are no filler rows when a value is absent.
+  const drivers = [];
+
+  if (result.risk_score !== undefined && result.risk_score !== null) {
+    drivers.push({
       question_id: "Risk score",
-      answer:
-        result.risk_score !== undefined && result.risk_score !== null
-          ? `${result.risk_score}/100`
-          : (risk_band === "emergency" ? "Emergency alert" : "Clinical evaluation"),
-    },
-    {
-      question_id: "Urgency",
-      answer: result.urgency || "Clinical assessment completed",
-    },
-  ];
+      answer: `${result.risk_score}/100`,
+    });
+  }
 
   if (Array.isArray(result.red_flags) && result.red_flags.length > 0) {
     result.red_flags.forEach((flag) => {
@@ -120,15 +117,8 @@ function convertBackendResult(result, symptom) {
     });
   }
 
-  if (
-    Array.isArray(result.possible_conditions) &&
-    result.possible_conditions.length > 0
-  ) {
-    roadmap.push({
-      stage: "Possible conditions to discuss",
-      actions: result.possible_conditions.map(String),
-    });
-  }
+  // result.possible_conditions is deliberately not rendered: FirstDoor answers
+  // only how urgent and which specialist, and never names a condition.
 
   if (
     Array.isArray(result.recommended_tests) &&
@@ -161,9 +151,35 @@ function convertBackendResult(result, symptom) {
     roadmap,
     hospitals,
     crisis_support: null,
-    backend_data: result,
     symptom,
   };
+}
+
+/**
+ * Combine the person's own answers (local) with the backend's drivers.
+ * Local rows come first; remote rows are added unless they are exact
+ * duplicates. If the backend matched a red flag, the local "None of these
+ * apply" row is dropped so the two never appear side by side.
+ */
+export function mergeDrivers(localDrivers, remoteDrivers) {
+  const local = Array.isArray(localDrivers) ? localDrivers : [];
+  const remote = Array.isArray(remoteDrivers) ? remoteDrivers : [];
+
+  const remoteHasRedFlag = remote.some((d) => d?.question_id === "Red flag");
+  const keptLocal = remoteHasRedFlag
+    ? local.filter((d) => d?.answer !== NONE_OF_THESE.label)
+    : local;
+
+  const isSame = (a, b) =>
+    a?.question_id === b?.question_id && a?.answer === b?.answer;
+
+  const extraRemote = remote.filter(
+    (rd, i) =>
+      !local.some((ld) => isSame(ld, rd)) &&
+      !remote.slice(0, i).some((prev) => isSame(prev, rd))
+  );
+
+  return [...keptLocal, ...extraRemote];
 }
 
 export function isRenderableResult(value) {
